@@ -1,7 +1,7 @@
 # rn-ecom-app
 
-A shop in React Native, together with the small API it needs: catalog, cart, checkout, payment and the
-way of an order to the door. It is meant as a starting point, so the parts that are usually left as an
+A shop in React Native, together with the small API it needs: catalog, cart, checkout, payment and order
+tracking. It is meant as a starting point, so the parts that are usually left as an
 exercise are done: the last cup is sold once, a lost answer does not order twice, and only Stripe decides
 whether something is paid.
 
@@ -100,7 +100,7 @@ last twelve cups of one database.
   notice it.
 - One currency (baht) and Thai addresses. Shipping is ฿50, free from ฿1,500.
 - No rate limit, and one server process with SQLite. Put a proxy with TLS and limits in front of it.
-- Looked at in Chrome, light and dark. It bundles for iOS and Android, but nobody has opened it on a phone or
+- Clicked through in Chrome only, light and dark. It bundles for iOS and Android, but nobody has opened it on a phone or
   simulator yet.
 - The shop, its goods and prices are made up; the pictures were drawn for it.
 
