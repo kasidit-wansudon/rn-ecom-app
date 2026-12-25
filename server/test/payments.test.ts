@@ -147,9 +147,11 @@ test('money that arrives for a cancelled order goes back, also when the first re
   };
   assert.equal((await s.call(s.token, 'POST', '/payments/confirm', { orderId: s.id })).status, 500);
   assert.equal((await s.read()).paymentStatus, 'unpaid');
-  s.beforeStripe.run = async () => {};
+  let asked = 0;
+  s.beforeStripe.run = async (path) => void (asked += Number(path.endsWith('/refunds')));
   for (let i = 0; i < 2; i++) await s.call(s.token, 'POST', '/payments/confirm', { orderId: s.id });
   assert.equal((await s.read()).paymentStatus, 'refunded');
+  assert.equal(asked, 1);
   assert.deepEqual(s.stripe.refunds, [row.intent_id]);
 });
 
@@ -237,4 +239,6 @@ test('the requests have the form Stripe documents', async () => {
     amount: '10900', currency: 'thb', 'automatic_payment_methods[enabled]': 'true', description: 'Order ABCD-EFGH', 'metadata[order]': 'ABCD-EFGH',
   });
   await assert.rejects(stripe.getIntent('pi_1'), { code: 'card_declined', message: 'no' });
+  await assert.rejects(stripe.refund('pi_1'));
+  assert.equal((seen[2]![1].headers as Record<string, string>)['idempotency-key'], 'refund-pi_1'); // asked twice, paid back once
 });

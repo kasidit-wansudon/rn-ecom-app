@@ -95,6 +95,7 @@ test('nonsense is refused', async () => {
   for (const qty of [-1, 1.5, 100, '2', null, undefined]) assert.equal((await s.put(token, cup, qty)).status, 400, String(qty));
   assert.equal((await s.put(token, cup, 6)).body.error.available, 5);
   assert.equal((await s.put(token, 999, 1)).status, 404);
+  for (const path of ['/products/abc', '/products/1.5', '/orders/abc']) assert.equal((await s.call(token, 'GET', path)).status, 404, path);
   assert.equal((await s.order(token, 0)).body.error.code, 'cart_empty');
   await s.put(token, cup, 1);
   assert.equal((await s.order(token, 150_00, 'short')).body.error.code, 'bad_key');
@@ -139,7 +140,7 @@ test('the packers move an order one step at a time', async () => {
   assert.equal((await to('shipped')).body.error.code, 'wrong_status'); // not paid
   await s.pay((await s.intent(token, order.id)).body.clientSecret);
   assert.equal((await to('delivered')).body.error.code, 'wrong_status');
-  assert.equal((await to('shipped', token)).status, 401);
+  for (const key of [token, 'packed', '']) assert.equal((await to('shipped', key)).status, 401); // 'packed' is as long as the real one
   assert.equal((await to('shipped')).status, 200);
   s.clock.now += 60_000;
   const { body } = await to('delivered');

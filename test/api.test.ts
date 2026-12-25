@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react-native';
-import { addProduct } from '../server/test/setup';
+import { addProduct, address } from '../server/test/setup';
+import { rememberAddress, useAddresses } from '../src/addresses';
 import { api, ApiError, NoAnswer } from '../src/api';
 import { savedToken } from '../src/savedToken';
 import { baht } from '../src/theme';
@@ -42,6 +43,25 @@ test('a refusal, a broken server and a foreign page are told apart', async () =>
   expect(await answer('{"error":{"code":"internal","message":"x"}}', 500)).toBeInstanceOf(NoAnswer);
   expect(await answer('<html>Hotel Wi-Fi</html>', 200)).toBeInstanceOf(NoAnswer);
   expect(await answer('<html>Not here</html>', 404)).toBeInstanceOf(NoAnswer);
+});
+
+test('a server that takes the request and never answers counts as no answer', async () => {
+  jest.useFakeTimers();
+  try {
+    global.fetch = ((_url: string, { signal }: RequestInit) =>
+      new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))) as typeof fetch;
+    const asked = api.product(1).catch((error) => error);
+    await jest.advanceTimersByTimeAsync(15_000);
+    expect(await Promise.race([asked, 'still waiting'])).toBeInstanceOf(NoAnswer);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the five addresses used last are kept, each once', () => {
+  const at = (line: string) => ({ ...address, line });
+  for (const line of ['1', '2', '3', '4', '5', '6', '4']) rememberAddress(at(line));
+  expect(useAddresses.getState().addresses.map(({ line }) => line)).toEqual(['4', '6', '5', '3', '2']);
 });
 
 test('the list loads page after page and continues after a failure', async () => {
