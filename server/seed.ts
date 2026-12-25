@@ -19,9 +19,11 @@ const POTS: [string, string, string, number, number, string][] = [
   ['TEA-FAM', 'Family teapot', 'Teapots', 1690, 6, 'Overhead cane handle. Six cups, 1.1 l.'],
 ];
 
+/** Only for an empty shop. Otherwise a product that was taken out would be back after every restart. */
 export function seed(db: Db): void {
+  if (db.prepare('SELECT 1 FROM products LIMIT 1').get()) return;
   const insert = db.prepare(
-    'INSERT OR IGNORE INTO products (sku, name, category, price, stock, description, image) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO products (sku, name, category, price, stock, description, image) VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
   for (const [sku, name, category, baht, stock, description] of POTS) {
     insert.run(sku, name, category, baht * 100, stock, description, `/images/${sku.toLowerCase()}.png`);

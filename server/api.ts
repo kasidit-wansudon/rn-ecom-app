@@ -36,7 +36,10 @@ export function createApi({ shop, payments, provider, publishableKey, webhookSec
   };
 
   api.use(cors());
-  api.use(bodyLimit({ maxSize: 256 * 1024 }));
+  api.use(bodyLimit({
+    maxSize: 256 * 1024,
+    onError: (c) => c.json({ error: { code: 'too_large', message: 'This request is too large' } }, 413),
+  }));
 
   api.post('/session', (c) => c.json({ token: shop.createGuest() }, 201));
 

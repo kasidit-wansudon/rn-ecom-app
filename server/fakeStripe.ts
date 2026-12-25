@@ -47,7 +47,7 @@ export function createFakeStripe({ webhookSecret, deliver, now = Date.now }: {
   app.post('/v1/payment_intents/:id/cancel', (c) => {
     const intent = intents.get(c.req.param('id'));
     if (!intent) return c.json(refuse('No such payment_intent', 'resource_missing'), 404);
-    if (intent.status === 'succeeded' || intent.status === 'canceled') {
+    if (['processing', 'succeeded', 'canceled'].includes(intent.status)) {
       return c.json(refuse(`You cannot cancel this PaymentIntent because it has a status of ${intent.status}.`, 'payment_intent_unexpected_state'), 400);
     }
     intent.status = 'canceled';

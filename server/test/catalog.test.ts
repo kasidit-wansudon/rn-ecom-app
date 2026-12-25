@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ProductPage } from '../contract.ts';
+import { seed } from '../seed.ts';
 import { addProduct, startShop } from './setup.ts';
 
 async function scroll(s: ReturnType<typeof startShop>, query: string, between: () => void = () => {}) {
@@ -48,4 +51,15 @@ test('unknown sort orders and cursors are refused, not guessed', async () => {
     assert.equal((await s.call('', 'GET', `/products?${query}`)).status, 400, query);
   }
   assert.equal((await s.call('', 'GET', '/products/abc')).status, 404);
+});
+
+test('the demo goods fill an empty shop and do not come back into a real one', async () => {
+  const s = startShop();
+  seed(s.db);
+  const { products } = s.shop.products({ limit: 50 });
+  assert.equal(products.length, 15);
+  for (const { image } of products) assert.ok(existsSync(join(import.meta.dirname, '..', image)), image);
+  s.db.exec(`DELETE FROM products WHERE sku <> 'CUP-CEL'`);
+  seed(s.db);
+  assert.equal(s.shop.products({ limit: 50 }).products.length, 1);
 });

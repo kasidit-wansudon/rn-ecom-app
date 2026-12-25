@@ -76,6 +76,7 @@ test('forged, changed and old webhooks are refused', async () => {
   assert.equal(await send(event, sign(event, 'whsec_other', seconds)), 400);
   assert.equal(await send(`${event} `, sign(event, SECRET, seconds)), 400);
   assert.equal(await send(event, sign(event, SECRET, seconds - 301)), 400);
+  assert.equal(await send(event, sign(event, SECRET, seconds + 301)), 400);
   assert.equal(await send(event, sign(event, SECRET, seconds).replace('v1=', 'v0=')), 400);
   // Signed, but Stripe says that nobody has paid yet.
   assert.equal(await send(event, sign(event, SECRET, seconds)), 200);
@@ -171,6 +172,20 @@ test('Stripe out of reach: the order stays, and one stuck order does not hold up
   assert.equal(s.stock(s.cup), 5);
 });
 
+test('a payment that is still being processed holds the goods, one that was stopped at Stripe does not', async () => {
+  const s = await withOrder();
+  await s.intent(s.token, s.id);
+  const intent = [...s.stripe.intents.values()][0]!;
+  intent.status = 'processing';
+  s.clock.now += HALF_HOUR;
+  await s.payments.cancelOverdue();
+  assert.equal((await s.call(s.token, 'POST', `/orders/${s.id}/cancel`)).body.error.code, 'payment_running');
+  assert.deepEqual([(await s.read()).status, s.stock(s.cup)], ['pending', 3]);
+  intent.status = 'canceled'; // in the dashboard
+  await s.payments.cancelOverdue();
+  assert.deepEqual([(await s.read()).status, s.stock(s.cup)], ['cancelled', 5]);
+});
+
 test('a wrong amount never confirms an order', async () => {
   const s = await withOrder();
   s.webhook.online = false;
@@ -178,7 +193,29 @@ test('a wrong amount never confirms an order', async () => {
   [...s.stripe.intents.values()][0]!.amount_received = 1;
   assert.equal((await s.call(s.token, 'POST', '/payments/confirm', { orderId: s.id })).status, 500);
   assert.match(String(s.errors[0]), /received 1 thb, expected 400000 thb/);
+  Object.assign([...s.stripe.intents.values()][0]!, { amount_received: 4000_00, currency: 'usd' });
+  assert.equal((await s.call(s.token, 'POST', '/payments/confirm', { orderId: s.id })).status, 500);
   assert.equal((await s.read()).status, 'pending');
+});
+
+test('Stripe says that the same request is still running: ask again, with the same key', async () => {
+  const keys: unknown[] = [];
+  const answering = (busy: number) =>
+    createStripe({
+      secretKey: 'sk_test_1',
+      wait: async () => {},
+      fetch: async (_url, init) => {
+        keys.push((init!.headers as Record<string, string>)['idempotency-key']);
+        return keys.length <= busy
+          ? Response.json({ error: { type: 'idempotency_error', message: 'busy' } }, { status: 409 })
+          : Response.json({ id: 'pi_1' });
+      },
+    });
+  assert.equal((await answering(2).createIntent(109_00, 'ABCD-EFGH')).id, 'pi_1');
+  assert.deepEqual(keys, Array(3).fill('order-ABCD-EFGH'));
+  keys.length = 0;
+  await assert.rejects(answering(Infinity).createIntent(109_00, 'ABCD-EFGH'), { message: 'busy' });
+  assert.equal(keys.length, 4);
 });
 
 test('the requests have the form Stripe documents', async () => {

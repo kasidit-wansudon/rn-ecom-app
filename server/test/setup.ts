@@ -19,7 +19,7 @@ export function addProduct(db: Db, sku: string, price: number, stock: number, mo
 }
 
 /** The whole server with the stand-in for Stripe and a clock that only moves when told. */
-export function startShop({ provider = 'demo' as PaymentStart['provider'] } = {}) {
+export function startShop({ provider = 'demo' as PaymentStart['provider'], shopKey = 'packer' } = {}) {
   const clock = { now: Date.parse('2026-03-01T09:00:00Z') };
   const now = () => clock.now;
   const db = openDb();
@@ -47,7 +47,7 @@ export function startShop({ provider = 'demo' as PaymentStart['provider'] } = {}
   });
   const payments = createPayments(shop, client, { now });
   const api = createApi({
-    shop, payments, now, provider, publishableKey: 'pk_test', webhookSecret: SECRET, shopKey: 'packer', log: (error) => errors.push(error),
+    shop, payments, now, provider, publishableKey: 'pk_test', webhookSecret: SECRET, shopKey, log: (error) => errors.push(error),
   });
   api.route('/', stripe.app);
 

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 /** The part of a PaymentIntent this shop looks at. https://docs.stripe.com/api/payment_intents/object */
 export interface Intent {
@@ -20,8 +21,12 @@ export class StripeError extends Error {
 }
 
 /** Four calls do not need an SDK. `fetch` is replaced by the stand-in when there is no key. */
-export function createStripe({ secretKey, fetch = globalThis.fetch }: { secretKey: string; fetch?: typeof globalThis.fetch }) {
-  async function call<T>(method: 'GET' | 'POST', path: string, form?: Record<string, string>, idempotencyKey?: string): Promise<T> {
+export function createStripe({ secretKey, fetch = globalThis.fetch, wait = sleep }: {
+  secretKey: string;
+  fetch?: typeof globalThis.fetch;
+  wait?: (ms: number) => Promise<unknown>;
+}) {
+  async function call<T>(method: 'GET' | 'POST', path: string, form?: Record<string, string>, idempotencyKey?: string, attempt = 1): Promise<T> {
     const response = await fetch(`https://api.stripe.com/v1/${path}`, {
       method,
       headers: {
@@ -33,6 +38,11 @@ export function createStripe({ secretKey, fetch = globalThis.fetch }: { secretKe
       signal: AbortSignal.timeout(15_000),
     });
     const body = (await response.json()) as { error?: { message?: string; code?: string } };
+    if (response.status === 409 && idempotencyKey && attempt < 4) {
+      // The same request is being worked on right now. A moment later its result is there for both.
+      await wait(300 * attempt);
+      return call(method, path, form, idempotencyKey, attempt + 1);
+    }
     if (!response.ok) throw new StripeError(body.error?.message ?? `Stripe answered ${response.status}`, body.error?.code);
     return body as T;
   }

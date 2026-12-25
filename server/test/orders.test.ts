@@ -102,6 +102,8 @@ test('nonsense is refused', async () => {
     assert.equal((await s.order(token, 150_00, undefined, to)).body.error.code, 'bad_address');
   }
   assert.equal((await s.api.request('/api/v1/orders', { method: 'POST', body: '{', headers: { authorization: `Bearer ${token}` } })).status, 400);
+  const huge = await s.order(token, 150_00, undefined, { ...address, line: 'x'.repeat(300_000) });
+  assert.deepEqual([huge.status, huge.body.error.code, s.errors.length], [413, 'too_large', 0]);
 });
 
 test('four processes sell the last twelve cups to forty buyers', { timeout: 60_000 }, async () => {
@@ -143,4 +145,9 @@ test('the packers move an order one step at a time', async () => {
   const { body } = await to('delivered');
   assert.deepEqual(body.history.map((step: { status: string }) => step.status), ['pending', 'confirmed', 'shipped', 'delivered']);
   assert.equal((await to('cancelled')).status, 400);
+});
+
+test('without a shop key nobody is a packer, not even with an empty one', async () => {
+  const s = startShop({ shopKey: '' });
+  assert.equal((await s.call('', 'POST', '/shop/orders/AAAA-AAAA/status', { status: 'shipped' })).status, 404);
 });
