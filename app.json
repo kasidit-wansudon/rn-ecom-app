@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Pottery shop",
+    "slug": "rn-ecom-app",
+    "scheme": "rnecomapp",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "bundleIdentifier": "com.example.rnecomapp", "supportsTablet": true },
+    "android": { "package": "com.example.rnecomapp" },
+    "web": { "bundler": "metro" },
+    "plugins": [
+      "expo-secure-store",
+      ["@stripe/stripe-react-native", { "merchantIdentifier": "", "enableGooglePay": false }]
+    ]
+  }
+}
