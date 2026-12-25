@@ -100,8 +100,8 @@ last twelve cups of one database.
   notice it.
 - One currency (baht) and Thai addresses. Shipping is ฿50, free from ฿1,500.
 - No rate limit, and one server process with SQLite. Put a proxy with TLS and limits in front of it.
-- Clicked through in Chrome only, light and dark. It bundles for iOS and Android, but nobody has opened it on a phone or
-  simulator yet.
+- Ordering and paying was tried in Chrome, WebKit and Firefox, dark mode in Chrome only. The app bundles for
+  iOS and Android, but nobody has opened it on a phone or simulator yet.
 - The shop, its goods and prices are made up; the pictures were drawn for it.
 
 ## License
