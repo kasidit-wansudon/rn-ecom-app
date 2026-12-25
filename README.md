@@ -49,7 +49,8 @@ Amounts are whole satang everywhere (`12900` is ฿129). An order keeps the name
 Copy `.env.example` to `.env` and fill in the Stripe keys. The server then talks to Stripe and the app
 opens Stripe's payment sheet with everything your dashboard allows, for example cards and PromptPay
 (PromptPay needs a Thai Stripe account). Point a webhook for `payment_intent.succeeded` at
-`/api/v1/payments/webhook`.
+`/api/v1/payments/webhook`. The data is then kept in `shop.sqlite`; an empty one is filled with the demo
+goods once.
 
 This path is written after Stripe's documentation. **It has not been used with a real Stripe account.** The
 tests and the demo run it against [`server/fakeStripe.ts`](server/fakeStripe.ts), which answers in Stripe's
