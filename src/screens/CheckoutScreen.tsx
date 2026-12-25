@@ -62,7 +62,14 @@ export function CheckoutScreen() {
   }
 
   if (lines.length === 0 && !busy) {
-    return <Page>{notice && <Notice>{notice}</Notice>}<Empty title="There is nothing to order." /></Page>;
+    // An order whose answer got lost has emptied the cart as well.
+    return (
+      <Page>
+        <Empty title="Your cart is empty now. If you have just ordered, you find it in your orders.">
+          <Button quiet title="Go to my orders" onPress={() => navigation.navigate('Tabs', { screen: 'Orders' })} />
+        </Empty>
+      </Page>
+    );
   }
   return (
     <Page

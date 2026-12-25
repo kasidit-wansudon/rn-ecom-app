@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import type { Product, Sort } from '../../server/contract';
 import { api } from '../api';
@@ -30,6 +30,19 @@ export function CatalogScreen() {
   useEffect(() => {
     if (loaded && categories.length === 0) api.categories().then(setCategories, () => {});
   }, [loaded, categories.length]);
+
+  // onEndReached of the list stays silent when a page does not fill a tall window, or only just does, and then
+  // the rest of the shop is out of reach. So: load as long as less than 0.6 screens are left below.
+  const seen = useRef({ content: 0, view: 0, offset: 0 });
+  const fill = (change: Partial<typeof seen.current> = {}) => {
+    const { content, view, offset } = Object.assign(seen.current, change);
+    if (content > 0 && content - offset < view * 1.6) more();
+  };
+  useEffect(() => {
+    // Usually the new height is reported by then. It is not if the list is as tall as the one before.
+    const timer = setTimeout(fill, 100);
+    return () => clearTimeout(timer);
+  }, [products, state]);
 
   const filters = (
     <View style={styles.filters}>
@@ -68,8 +81,11 @@ export function CatalogScreen() {
         : products.length === 0 ? <Empty title="Nothing fits this search." />
         : undefined
       }
-      onEndReached={more}
-      onEndReachedThreshold={0.6}
+      testID="catalog"
+      onLayout={({ nativeEvent }) => fill({ view: nativeEvent.layout.height })}
+      onContentSizeChange={(_width, content) => fill({ content })}
+      onScroll={({ nativeEvent }) => fill({ offset: nativeEvent.contentOffset.y })}
+      scrollEventThrottle={100}
       onRefresh={reload}
       refreshing={false}
       keyboardShouldPersistTaps="handled"

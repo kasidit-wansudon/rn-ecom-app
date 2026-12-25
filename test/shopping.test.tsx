@@ -1,10 +1,11 @@
 import { initPaymentSheet, presentPaymentSheet } from '@stripe/stripe-react-native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
 import { addProduct } from '../server/test/setup';
 import { App } from '../src/App';
-import { syncCart, useCart } from '../src/cart';
+import { itemOf, refreshCart, setQuantity, syncCart, useCart } from '../src/cart';
 import { useAddresses } from '../src/addresses';
-import { connect, gate } from './network';
+import { connect, gate, settle } from './network';
 
 type Net = ReturnType<typeof connect>;
 let net: Net;
@@ -59,6 +60,30 @@ test('from the shelf to a paid order', async () => {
   expect(useCart.getState().server.lines).toEqual([]);
 });
 
+test('the catalog fills a tall window by itself and loads the rest when somebody scrolls', async () => {
+  net = connect();
+  for (let i = 0; i < 60; i++) addProduct(net.db, `pot ${i}`, 100_00, 1);
+  await render(<App />);
+  await screen.findByRole('button', { name: /pot 59,/ });
+  const pages = () => net.requests.filter((request) => request.startsWith('GET /products?')).length;
+  const list = screen.getByTestId('catalog');
+  await settle(20);
+  expect(pages()).toBe(1); // nobody knows yet how tall the window is
+  await fireEvent(list, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 1000 } } });
+  await fireEvent(list, 'contentSizeChange', 400, 900);
+  await waitFor(() => expect(pages()).toBe(2));
+  await fireEvent(list, 'contentSizeChange', 400, 3000);
+  await settle(150);
+  expect(pages()).toBe(2);
+  await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 1300 }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 1000 } } });
+  await settle(20);
+  expect(pages()).toBe(2);
+  await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 1500 }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 1000 } } });
+  await waitFor(() => expect(pages()).toBe(3));
+  // The new page has not made the list any taller, so no event comes. It looks again by itself.
+  await waitFor(() => expect(pages()).toBeGreaterThan(3));
+});
+
 test('the answer to the order gets lost: trying again finds it', async () => {
   const mug = await openShop();
   await fillCart();
@@ -71,6 +96,41 @@ test('the answer to the order gets lost: trying again finds it', async () => {
   await screen.findByRole('button', { name: 'Pay by card' });
   expect(orders()).toHaveLength(1);
   expect(net.stock(mug)).toBe(1);
+});
+
+test('the answer gets lost and the app hears that the cart is empty now: the order can be found', async () => {
+  await openShop();
+  await fillCart();
+  await fillAddress();
+  net.loseAnswer = (request) => request === 'POST /orders';
+  await press('Order for ฿890');
+  await screen.findByText(/No answer/);
+  net.loseAnswer = () => false;
+  await act(() => refreshCart()); // happens when the user comes back from another app
+  expect(await screen.findByText('Your cart is empty now. If you have just ordered, you find it in your orders.')).toBeTruthy();
+  await press('Go to my orders');
+  await press(/^Order .*, Waiting for payment/);
+  expect(await screen.findByText(/Not paid yet/)).toBeTruthy();
+});
+
+test('whoever leaves the order before it has loaded is not pulled into the payment', async () => {
+  const back = new Set<Parameters<typeof BackHandler.addEventListener>[1]>();
+  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+    back.add(listener);
+    return { remove: () => void back.delete(listener) };
+  });
+  await openShop();
+  await fillCart();
+  await fillAddress();
+  const slow = gate();
+  net.delay = (request) => (request === 'GET /orders/1' ? slow.closed : Promise.resolve());
+  await press('Order for ฿890');
+  await waitFor(() => expect(net.requests).toContain('GET /orders/1'));
+  await act(() => [...back].reverse().some((listener) => listener({} as never)));
+  expect(await screen.findByText('Your cart is empty.')).toBeTruthy();
+  slow.open();
+  await settle(50);
+  expect(net.requests).not.toContain('POST /payments/intent');
 });
 
 test('the answer gets lost and the address is corrected: the user is told what was ordered', async () => {
@@ -99,6 +159,21 @@ test('a price that changes at the last moment is shown before it is charged', as
   await press('Order for ฿1,050');
   await screen.findByRole('button', { name: 'Pay by card' });
   expect(orders()).toHaveLength(1);
+});
+
+test('an order waits for the cart that is still being sent', async () => {
+  const mug = await openShop();
+  await fillCart();
+  await fillAddress();
+  const slow = gate();
+  net.delay = (request) => (request.startsWith('PUT') ? slow.closed : Promise.resolve());
+  await act(() => setQuantity(itemOf(net.shop.product(mug)), 3));
+  await press('Order for ฿1,310');
+  await settle(20);
+  expect(net.requests).not.toContain('POST /orders');
+  slow.open();
+  await screen.findByRole('button', { name: 'Pay by card' });
+  expect(net.stock(mug)).toBe(0);
 });
 
 test('two quick taps on the order button are one order', async () => {

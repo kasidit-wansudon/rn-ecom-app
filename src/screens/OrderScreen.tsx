@@ -47,11 +47,15 @@ export function OrderScreen({ route }: StaticScreenProps<{ id: number; payNow?: 
   }), [act, id, navigation, refresh]);
 
   useFocusEffect(useCallback(() => {
+    let here = true;
     refresh().then((current) => {
-      if (opened.current || current.status !== 'pending') return;
+      if (!here || opened.current || current.status !== 'pending') return;
       opened.current = true;
       void pay(current);
     }, (error) => setNotice(messageOf(error)));
+    return () => {
+      here = false;
+    };
   }, [refresh, pay]));
 
   if (!order) return <Page>{notice ? <Notice action={{ title: 'Try again', onPress: () => void act(refresh) }}>{notice}</Notice> : <Loading />}</Page>;
