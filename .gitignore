@@ -1,5 +1,11 @@
 node_modules/
-.env
-android/app/build/
-ios/build/
+.expo/
+dist/
+/ios/
+/android/
+*.sqlite*
+.env*
+!.env.example
+!package-lock.json
 *.log
+.DS_Store
